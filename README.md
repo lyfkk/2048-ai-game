@@ -1,51 +1,27 @@
 # 2048 AI Game
 
-## Overview
+## Project Overview
 
-This project implements a simplified 2048-style game with AI move suggestion.
+This project is a lightweight full-stack implementation of a 2048-style game with AI move suggestion. It uses a Python/FastAPI backend, a server-rendered HTML frontend, and vanilla JavaScript to keep the solution simple, testable, and easy to review.
 
-The focus is on clean architecture, correctness, and maintainability rather than UI complexity or performance optimizations.
+## Features
 
-## Tech Stack
-
-- Python + FastAPI
-- Server-rendered HTML + vanilla JavaScript
-- pytest for testing
+- Core 2048 game logic with a 4x4 board
+- Move handling for up, down, left, and right
+- Score tracking and win/lose detection
+- AI move suggestion with a heuristic provider and optional LLM-backed provider
+- Frontend persistence with `localStorage`
 
 ## Architecture
 
-The codebase is structured to keep core logic independent from transport and UI layers:
-
-- `domain`: game rules and engine
-- `application`: use cases and orchestration
-- `api`: HTTP layer
-- `ai`: pluggable suggestion providers
-
-This allows the game engine to remain fully testable without relying on HTTP or frontend concerns.
-
-## Design Decisions
-
-- A lightweight frontend is used to keep the focus on backend design and domain logic.
-- Core game logic is isolated in a `GameEngine` to ensure correctness and testability.
-- AI suggestion is implemented via a provider abstraction:
-  - default: heuristic-based (deterministic and testable)
-  - optional: LLM-based (enabled via environment variables)
-- The system falls back to heuristic suggestions if the LLM provider is unavailable.
-
-## Features (Planned / Implemented)
-
-- 4x4 board initialization
-- Move logic: left, right, up, down
-- Tile spawning after valid moves
-- Win / lose detection
-- Score tracking
-- AI move suggestion
-- Frontend state persistence via `localStorage`
+- `domain`: game rules, board transformations, and the `GameEngine`
+- `application`: orchestration services and application-level result models
+- `api`: FastAPI request/response handling and validation
+- `ai`: suggestion providers and board evaluation logic
 
 ## Assumptions
 
-The game starts with exactly two initial tiles, following the standard 2048 behavior,
-to ensure a consistent and predictable starting state.
+Although the requirement mentions a random number of initial `2` tiles, this implementation starts with exactly two initial `2` tiles to align with standard 2048 behavior and keep the opening state predictable.
 
 ## Running Locally
 
@@ -55,6 +31,23 @@ source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
 uvicorn app.main:app --reload
+```
+
+## Running With Docker
+
+Recommended:
+
+```bash
+docker compose up --build
+```
+
+Then open `http://localhost:8000` in your browser.
+
+Manual alternative:
+
+```bash
+docker build -t 2048-ai .
+docker run -p 8000:8000 2048-ai
 ```
 
 ## Running Tests
@@ -68,5 +61,5 @@ Backend:
 Frontend:
 
 ```bash
-npm run test:ui
+npm run test
 ```
