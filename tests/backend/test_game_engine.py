@@ -292,7 +292,7 @@ def test_spawn_tile_places_explicit_value_only_in_empty_cell() -> None:
             assert result[row_index][column_index] == value
 
 
-def test_create_initial_board_has_expected_shape_and_tile_count() -> None:
+def test_create_initial_board_starts_with_exactly_two_tiles_of_value_two() -> None:
     engine = GameEngine()
 
     board = engine.create_initial_board()
@@ -301,5 +301,5 @@ def test_create_initial_board_has_expected_shape_and_tile_count() -> None:
     assert all(len(row) == 4 for row in board)
 
     populated_values = [value for row in board for value in row if value is not None]
-    assert 2 <= len(populated_values) <= 4
+    assert len(populated_values) == 2
     assert all(value == 2 for value in populated_values)

@@ -1,0 +1,11 @@
+{
+  "name": "2048-ai-game",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:ui": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "0.23.4"
+  }
+}

@@ -44,9 +44,8 @@ This allows the game engine to remain fully testable without relying on HTTP or 
 
 ## Assumptions
 
-- The board size is fixed at 4x4.
-- New tiles are generated only after a move that changes the board.
-- New tiles are either `2` or `4`, with a higher probability of `2`.
+The game starts with exactly two initial tiles, following the standard 2048 behavior,
+to ensure a consistent and predictable starting state.
 
 ## Running Locally
 
@@ -56,3 +55,18 @@ source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
 uvicorn app.main:app --reload
+```
+
+## Running Tests
+
+Backend:
+
+```bash
+.venv/bin/python -m pytest -q
+```
+
+Frontend:
+
+```bash
+npm run test:ui
+```

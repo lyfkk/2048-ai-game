@@ -44,7 +44,7 @@ def merge_line(line: Line) -> tuple[Line, int]:
 class GameEngine:
     BOARD_SIZE = 4
     WINNING_TILE = 2048
-    INITIAL_TILE_COUNT_RANGE = (2, 4)
+    INITIAL_TILE_COUNT = 2
     DEFAULT_SPAWN_VALUE = 2
     HIGH_VALUE_TILE = 4
     HIGH_VALUE_TILE_PROBABILITY = 0.1
@@ -54,9 +54,8 @@ class GameEngine:
 
     def create_initial_board(self) -> Board:
         board = self._empty_board()
-        tile_count = self._rng.randint(*self.INITIAL_TILE_COUNT_RANGE)
-
-        for _ in range(tile_count):
+        # Use standard 2048 behavior: start with 2 tiles.
+        for _ in range(self.INITIAL_TILE_COUNT):
             board = self.spawn_tile(board, value=self.DEFAULT_SPAWN_VALUE)
 
         return board
