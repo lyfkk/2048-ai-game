@@ -5,7 +5,11 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+from app.ai import create_suggestion_provider
+from app.api import create_game_router
+from app.application import GameService
 from app.config import settings
+from app.domain import GameEngine
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -16,8 +20,16 @@ templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 
 def create_app() -> FastAPI:
+    engine = GameEngine()
+    suggestion_provider = create_suggestion_provider(settings=settings, engine=engine)
+    game_service = GameService(
+        engine=engine,
+        suggestion_provider=suggestion_provider,
+    )
+
     app = FastAPI(title=settings.app_name)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    app.include_router(create_game_router(game_service))
 
     @app.get("/", response_class=HTMLResponse)
     async def index(request: Request) -> HTMLResponse:

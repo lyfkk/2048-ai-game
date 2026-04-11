@@ -79,6 +79,20 @@ class GameEngine:
             status=status,
         )
 
+    def simulate_move(
+        self,
+        board: Board,
+        direction: MoveDirection,
+        current_score: int,
+    ) -> MoveResult:
+        moved_board, gained_score = self._move_without_spawn(board, direction)
+        return MoveResult(
+            board=moved_board,
+            score=current_score + gained_score,
+            changed=moved_board != board,
+            status=self.evaluate_status(moved_board),
+        )
+
     def spawn_tile(self, board: Board, value: int | None = None) -> Board:
         empty_cells = self._empty_cells(board)
         next_board = clone_board(board)

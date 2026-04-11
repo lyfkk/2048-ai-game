@@ -36,7 +36,7 @@ def get_settings() -> Settings:
         app_name=_get_env("APP_NAME", "2048 AI Game"),
         environment=_get_env("APP_ENV", "development"),
         debug=_get_env("APP_DEBUG", "false").lower() == "true",
-        ai_provider=_get_env("AI_PROVIDER", "heuristic"),
+        ai_provider=_get_env("AI_PROVIDER", "heuristic").lower(),
         openai_api_key=_get_optional_env("OPENAI_API_KEY"),
         openai_base_url=_get_optional_env("OPENAI_BASE_URL"),
         openai_model=_get_optional_env("OPENAI_MODEL"),
