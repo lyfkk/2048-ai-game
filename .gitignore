@@ -18,7 +18,6 @@ env/
 
 # Environment files
 .env
-.env.*
 
 # Tool caches
 .pytest_cache/

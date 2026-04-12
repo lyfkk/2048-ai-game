@@ -1,8 +1,8 @@
-# 2048 AI Game
+# 2048+
 
 ## Project Overview
 
-This project is a lightweight full-stack implementation of a 2048-style game with AI move suggestion. It uses a Python/FastAPI backend, a server-rendered HTML frontend, and vanilla JavaScript to keep the solution simple, testable, and easy to review.
+This project is a lightweight full-stack implementation of a 2048-style game with AI move suggestion. I used a Python/FastAPI backend with a server-rendered HTML frontend and vanilla JavaScript to keep it simple, testable, and easy to review.
 
 ## Features
 
@@ -19,9 +19,20 @@ This project is a lightweight full-stack implementation of a 2048-style game wit
 - `api`: FastAPI request/response handling and validation
 - `ai`: suggestion providers and board evaluation logic
 
+## AI Integration
+
+- Suggestions use a provider-based design
+- By default, the app uses a deterministic heuristic provider
+- The backend computes valid moves first, and the optional LLM selects from those candidates
+- If the LLM is unavailable or returns something unusable, the app falls back to the heuristic provider
+- To enable LLM suggestions, set `AI_PROVIDER=llm` and provide an `OPENAI_API_KEY` in `.env`
+
 ## Assumptions
 
-Although the requirement mentions a random number of initial `2` tiles, this implementation starts with exactly two initial `2` tiles to align with standard 2048 behavior and keep the opening state predictable.
+- The game starts with exactly two initial `2` tiles to make the game more predictable. 
+- New tiles are generated as `2` or `4`, with `2` favored by default.
+- The game state is stored in `localStorage` so it can persist across refreshes.
+- The AI provider is configurable, and defaults to a heuristic strategy if no API key is provided.
 
 ## Running Locally
 
@@ -29,6 +40,7 @@ Although the requirement mentions a random number of initial `2` tiles, this imp
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+npm install
 cp .env.example .env
 uvicorn app.main:app --reload
 ```
@@ -61,5 +73,6 @@ Backend:
 Frontend:
 
 ```bash
+npm install
 npm run test
 ```

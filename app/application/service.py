@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING
 
-from app.application.models import GameState, SuggestionResult
+from app.application.dto import GameState, SuggestionResult
 from app.domain.engine import GameEngine
 from app.domain.models import Board, MoveDirection, MoveResult
 

@@ -33,7 +33,7 @@ class Settings:
 @lru_cache
 def get_settings() -> Settings:
     return Settings(
-        app_name=_get_env("APP_NAME", "2048 AI Game"),
+        app_name=_get_env("APP_NAME", "2048+"),
         environment=_get_env("APP_ENV", "development"),
         debug=_get_env("APP_DEBUG", "false").lower() == "true",
         ai_provider=_get_env("AI_PROVIDER", "heuristic").lower(),

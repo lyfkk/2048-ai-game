@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
+import re
 from typing import Protocol
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
-from app.application.models import SuggestionResult
+from app.application.dto import SuggestionResult
 from app.config import Settings
 from app.domain.engine import GameEngine
 from app.domain.models import Board, MoveDirection
@@ -12,6 +16,14 @@ from app.domain.models import Board, MoveDirection
 class SuggestionProvider(Protocol):
     def suggest(self, board: Board) -> SuggestionResult:
         """Return the recommended move for the given board."""
+
+
+@dataclass(frozen=True, slots=True)
+class _MoveCandidate:
+    move: MoveDirection
+    score_gain: int
+    empty_cells: int
+    board: Board
 
 
 class BoardEvaluator:
@@ -60,10 +72,36 @@ class BoardEvaluator:
 
 @dataclass(frozen=True, slots=True)
 class _ScoredSuggestion:
-    move: MoveDirection
+    candidate: _MoveCandidate
     score: float
-    merge_score: int
-    empty_cells: int
+
+
+def _count_empty_cells(board: Board) -> int:
+    return sum(1 for row in board for value in row if value is None)
+
+
+def _build_move_candidates(engine: GameEngine, board: Board) -> list[_MoveCandidate]:
+    candidates: list[_MoveCandidate] = []
+
+    for direction in MoveDirection:
+        simulated_result = engine.simulate_move(
+            board=board,
+            direction=direction,
+            current_score=0,
+        )
+        if not simulated_result.changed:
+            continue
+
+        candidates.append(
+            _MoveCandidate(
+                move=direction,
+                score_gain=simulated_result.score,
+                empty_cells=_count_empty_cells(simulated_result.board),
+                board=simulated_result.board,
+            )
+        )
+
+    return candidates
 
 
 class HeuristicSuggestionProvider:
@@ -76,58 +114,37 @@ class HeuristicSuggestionProvider:
         self._evaluator = evaluator or BoardEvaluator()
 
     def suggest(self, board: Board) -> SuggestionResult:
-        candidates = self._score_moves(board)
+        candidates = self._build_candidates(board)
+        scored_candidates = self._score_moves(candidates)
 
-        if not candidates:
+        if not scored_candidates:
             return SuggestionResult(
                 move=MoveDirection.LEFT,
                 confidence=0.0,
-                explanation="No valid moves remain; returning a deterministic default.",
+                explanation="No moves remain.",
             )
 
-        best_candidate = max(candidates, key=lambda candidate: candidate.score)
-        confidence = self._confidence(candidates, best_candidate)
-        explanation = (
-            f"Heuristic selection favored {best_candidate.move.value} because it preserves "
-            f"{best_candidate.empty_cells} empty cells and gains {best_candidate.merge_score} merge score."
-        )
+        best_candidate = max(scored_candidates, key=lambda candidate: candidate.score)
+        confidence = self._confidence(scored_candidates, best_candidate)
+        explanation = self._build_explanation(board, best_candidate.candidate)
 
         return SuggestionResult(
-            move=best_candidate.move,
+            move=best_candidate.candidate.move,
             confidence=confidence,
             explanation=explanation,
         )
 
-    def _score_moves(self, board: Board) -> list[_ScoredSuggestion]:
-        scored_moves: list[_ScoredSuggestion] = []
+    def _build_candidates(self, board: Board) -> list[_MoveCandidate]:
+        return _build_move_candidates(self._engine, board)
 
-        for direction in MoveDirection:
-            simulated_result = self._engine.simulate_move(
-                board=board,
-                direction=direction,
-                current_score=0,
+    def _score_moves(self, candidates: list[_MoveCandidate]) -> list[_ScoredSuggestion]:
+        return [
+            _ScoredSuggestion(
+                candidate=candidate,
+                score=self._evaluator.evaluate(candidate.board) + (candidate.score_gain * 10.0),
             )
-            if not simulated_result.changed:
-                continue
-
-            evaluated_score = self._evaluator.evaluate(simulated_result.board)
-            total_score = evaluated_score + (simulated_result.score * 10.0)
-            empty_cells = sum(
-                1
-                for row in simulated_result.board
-                for value in row
-                if value is None
-            )
-            scored_moves.append(
-                _ScoredSuggestion(
-                    move=direction,
-                    score=total_score,
-                    merge_score=simulated_result.score,
-                    empty_cells=empty_cells,
-                )
-            )
-
-        return scored_moves
+            for candidate in candidates
+        ]
 
     def _confidence(
         self,
@@ -147,16 +164,49 @@ class HeuristicSuggestionProvider:
             return 0.75
         return 0.5
 
+    def explanation_for_move(self, board: Board, move: MoveDirection) -> str:
+        candidate = next(
+            (candidate for candidate in self._build_candidates(board) if candidate.move == move),
+            None,
+        )
+        if candidate is None:
+            return "Maintains board flexibility."
+        return self._build_explanation(board, candidate)
+
+    def _build_explanation(
+        self,
+        board: Board,
+        candidate: _MoveCandidate,
+    ) -> str:
+        current_empty_cells = _count_empty_cells(board)
+
+        if candidate.score_gain > 0 and candidate.empty_cells > current_empty_cells:
+            return "Creates merges and keeps the board open."
+
+        if candidate.score_gain > 0:
+            return "Creates a merge opportunity."
+
+        if candidate.empty_cells > current_empty_cells:
+            return "Keeps more empty space available."
+
+        return "Maintains board flexibility."
+
 
 class LLMSuggestionProvider:
+    DEFAULT_BASE_URL = "https://api.openai.com/v1"
+    DEFAULT_MODEL = "gpt-4o-mini"
+    REQUEST_TIMEOUT_SECONDS = 4.0
+
     def __init__(
         self,
         heuristic_provider: HeuristicSuggestionProvider,
+        engine: GameEngine,
         api_key: str | None,
         base_url: str | None = None,
         model: str | None = None,
     ) -> None:
         self._heuristic_provider = heuristic_provider
+        self._engine = engine
         self._api_key = api_key
         self._base_url = base_url
         self._model = model
@@ -167,20 +217,154 @@ class LLMSuggestionProvider:
 
     def suggest(self, board: Board) -> SuggestionResult:
         heuristic_result = self._heuristic_provider.suggest(board)
+        candidates = _build_move_candidates(self._engine, board)
 
-        if not self.is_available:
+        if not self.is_available or not candidates:
             return heuristic_result
 
-        model_name = self._model or "configured LLM"
-        explanation = (
-            f"LLM provider is configured for {model_name}, but external prompting is not wired yet. "
-            f"Returning the heuristic suggestion as a safe fallback."
+        try:
+            response_text = self._request_llm_response(board, candidates)
+            suggestion = self._parse_response_text(response_text, board, candidates)
+            if suggestion is not None:
+                return suggestion
+        except (TimeoutError, URLError, HTTPError, json.JSONDecodeError, ValueError):
+            return heuristic_result
+
+        return heuristic_result
+
+    def _request_llm_response(
+        self,
+        board: Board,
+        candidates: list[_MoveCandidate],
+    ) -> str:
+        payload = {
+            "model": self._model or self.DEFAULT_MODEL,
+            "instructions": (
+                "You are a 2048 assistant. "
+                "Choose the best move from the provided candidates. "
+                "Return JSON only with keys move and explanation. "
+                "Move must be one of up, down, left, or right, and it must match a provided candidate. "
+                "Explanation must be one short sentence."
+            ),
+            "input": (
+                f"Current board: {json.dumps(board)}\n"
+                f"Candidates: {json.dumps(self._serialize_candidates(candidates))}\n"
+                "Suggest the best next move. "
+                "Prefer moves that keep empty cells, create merge opportunities, "
+                "and avoid blocking high-value tiles."
+            ),
+        }
+        request = Request(
+            url=self._responses_url(),
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {self._api_key}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
         )
+
+        with urlopen(request, timeout=self.REQUEST_TIMEOUT_SECONDS) as response:
+            if response.status != 200:
+                raise ValueError("LLM request failed.")
+
+            response_body = json.loads(response.read().decode("utf-8"))
+
+        return self._extract_response_text(response_body)
+
+    def _responses_url(self) -> str:
+        base_url = (self._base_url or self.DEFAULT_BASE_URL).rstrip("/")
+        if base_url.endswith("/responses"):
+            return base_url
+        return f"{base_url}/responses"
+
+    def _extract_response_text(self, response_body: dict) -> str:
+        output_text = response_body.get("output_text")
+        if isinstance(output_text, str) and output_text.strip():
+            return output_text.strip()
+
+        for item in response_body.get("output", []):
+            if item.get("type") != "message":
+                continue
+
+            for content in item.get("content", []):
+                if content.get("type") != "output_text":
+                    continue
+                text = content.get("text")
+                if isinstance(text, str) and text.strip():
+                    return text.strip()
+
+        raise ValueError("LLM response did not contain output text.")
+
+    def _parse_response_text(
+        self,
+        response_text: str,
+        board: Board,
+        candidates: list[_MoveCandidate],
+    ) -> SuggestionResult | None:
+        payload = self._parse_json_object(response_text)
+        move_value = payload.get("move")
+        if not isinstance(move_value, str):
+            return None
+
+        try:
+            move = MoveDirection(move_value.strip().lower())
+        except ValueError:
+            return None
+
+        candidate = next(
+            (candidate for candidate in candidates if candidate.move == move),
+            None,
+        )
+        if candidate is None:
+            return None
+
+        explanation = payload.get("explanation")
+        if isinstance(explanation, str) and explanation.strip():
+            explanation = self._trim_to_one_sentence(explanation)
+        else:
+            explanation = self._heuristic_provider.explanation_for_move(board, move)
+
         return SuggestionResult(
-            move=heuristic_result.move,
-            confidence=heuristic_result.confidence,
+            move=move,
+            confidence=None,
             explanation=explanation,
         )
+
+    def _serialize_candidates(
+        self,
+        candidates: list[_MoveCandidate],
+    ) -> list[dict[str, object]]:
+        return [
+            {
+                "move": candidate.move.value,
+                "score_gain": candidate.score_gain,
+                "empty_cells": candidate.empty_cells,
+                "board": candidate.board,
+            }
+            for candidate in candidates
+        ]
+
+    def _parse_json_object(self, completion: str) -> dict:
+        try:
+            payload = json.loads(completion)
+        except json.JSONDecodeError:
+            start_index = completion.find("{")
+            if start_index == -1:
+                raise
+            payload, _ = json.JSONDecoder().raw_decode(completion[start_index:])
+
+        if not isinstance(payload, dict):
+            raise ValueError("LLM response was not a JSON object.")
+
+        return payload
+
+    def _trim_to_one_sentence(self, explanation: str) -> str:
+        normalized = " ".join(explanation.split())
+        match = re.search(r"[.!?](?:\s|$)", normalized)
+        if match:
+            return normalized[: match.end()].strip()
+        return normalized
 
 
 def create_suggestion_provider(
@@ -193,6 +377,7 @@ def create_suggestion_provider(
     if provider_name == "llm":
         llm_provider = LLMSuggestionProvider(
             heuristic_provider=heuristic_provider,
+            engine=engine,
             api_key=settings.openai_api_key,
             base_url=settings.openai_base_url,
             model=settings.openai_model,

@@ -7,7 +7,7 @@ from app.api.schemas import (
     SuggestionRequest,
     SuggestionResponse,
 )
-from app.application.models import GameState, SuggestionResult
+from app.application.dto import GameState, SuggestionResult
 from app.application.service import GameService
 from app.domain.models import MoveResult
 
