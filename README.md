@@ -53,6 +53,21 @@ Recommended:
 docker compose up --build
 ```
 
+The app runs out of the box with no extra setup. It uses the heuristic AI provider by default, so no API key is needed.
+
+If you want to try LLM-based suggestions, copy the example environment file first:
+
+```bash
+cp .env.example .env
+```
+
+Then set:
+
+```bash
+AI_PROVIDER=llm
+OPENAI_API_KEY=your_api_key_here
+```
+
 Then open `http://localhost:8000` in your browser.
 
 Manual alternative:
