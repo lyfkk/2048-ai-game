@@ -36,13 +36,15 @@ This project is a lightweight full-stack implementation of a 2048-style game wit
 
 ## Running Locally
 
+If `python` is not available in your environment, use `python3` instead.
+
 ```bash
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+python3 -m pip install -r requirements.txt
 npm install
 cp .env.example .env
-uvicorn app.main:app --reload
+python3 -m uvicorn app.main:app --reload
 ```
 
 ## Running With Docker
