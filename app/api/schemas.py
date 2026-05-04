@@ -45,6 +45,14 @@ class MoveResponse(APIModel):
     status: GameStatus
 
 
+class PreviewRequest(BoardRequest):
+    direction: MoveDirection
+
+
+class PreviewResponse(APIModel):
+    board: BoardPayload
+
+
 class SuggestionRequest(BoardRequest):
     pass
 

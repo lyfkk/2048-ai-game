@@ -6,8 +6,8 @@ from pydantic import ValidationError
 from app.ai import HeuristicSuggestionProvider, LLMSuggestionProvider, create_suggestion_provider
 from app.ai.providers import _build_move_candidates
 from app.api import create_game_router
-from app.api.schemas import MoveRequest, SuggestionRequest
-from app.application import GameService, SuggestionResult
+from app.api.schemas import MoveRequest, PreviewRequest, SuggestionRequest
+from app.application import GameService, PreviewMoveUseCase, SuggestionResult
 from app.config import Settings
 from app.domain import GameEngine, GameStatus, MoveDirection
 from app.domain.models import Board
@@ -22,8 +22,9 @@ class StubSuggestionProvider:
 
 
 def create_test_router(suggestion_result: SuggestionResult | None = None):
+    engine = GameEngine()
     service = GameService(
-        engine=GameEngine(),
+        engine=engine,
         suggestion_provider=StubSuggestionProvider(
             suggestion_result
             or SuggestionResult(
@@ -33,7 +34,8 @@ def create_test_router(suggestion_result: SuggestionResult | None = None):
             )
         ),
     )
-    return create_game_router(service)
+    preview_use_case = PreviewMoveUseCase(engine=engine)
+    return create_game_router(service, preview_use_case)
 
 
 def get_route_endpoint(router, path: str):
@@ -86,6 +88,31 @@ def test_game_service_get_suggestion_delegates_to_provider() -> None:
     suggestion = service.get_suggestion([[None] * 4 for _ in range(4)])
 
     assert suggestion == expected
+
+
+def test_preview_move_use_case_uses_simulated_board_only() -> None:
+    preview_use_case = PreviewMoveUseCase(engine=GameEngine())
+    board: Board = [
+        [2, None, 2, None],
+        [None, None, None, None],
+        [None, None, None, None],
+        [None, None, None, None],
+    ]
+
+    preview = preview_use_case.execute(board, MoveDirection.LEFT)
+
+    assert preview == [
+        [4, None, None, None],
+        [None, None, None, None],
+        [None, None, None, None],
+        [None, None, None, None],
+    ]
+    assert board == [
+        [2, None, 2, None],
+        [None, None, None, None],
+        [None, None, None, None],
+        [None, None, None, None],
+    ]
 
 
 def test_create_suggestion_provider_falls_back_to_heuristic_without_api_key() -> None:
@@ -387,6 +414,29 @@ def test_move_endpoint_returns_move_result() -> None:
     assert response.status == GameStatus.IN_PROGRESS
 
 
+def test_preview_endpoint_returns_simulated_move_result() -> None:
+    router = create_test_router()
+    endpoint = get_route_endpoint(router, "/preview")
+    request = PreviewRequest(
+        board=[
+            [2, None, 2, None],
+            [None, None, None, None],
+            [None, None, None, None],
+            [None, None, None, None],
+        ],
+        direction=MoveDirection.LEFT,
+    )
+
+    response = endpoint(request)
+
+    assert response.board == [
+        [4, None, None, None],
+        [None, None, None, None],
+        [None, None, None, None],
+        [None, None, None, None],
+    ]
+
+
 def test_suggest_endpoint_returns_suggestion_result() -> None:
     router = create_test_router(
         SuggestionResult(
@@ -411,6 +461,14 @@ def test_move_endpoint_validates_board_shape() -> None:
             board=[[2, 2], [None, None]],
             direction=MoveDirection.LEFT,
             score=0,
+        )
+
+
+def test_preview_endpoint_validates_board_shape() -> None:
+    with pytest.raises(ValidationError):
+        PreviewRequest(
+            board=[[2, 2], [None, None]],
+            direction=MoveDirection.LEFT,
         )
 
 
@@ -445,6 +503,33 @@ def test_move_endpoint_accepts_valid_http_request() -> None:
     }
 
 
+def test_preview_endpoint_accepts_valid_http_request() -> None:
+    client = create_test_client()
+
+    response = client.post(
+        "/preview",
+        json={
+            "board": [
+                [2, None, 2, None],
+                [None, None, None, None],
+                [None, None, None, None],
+                [None, None, None, None],
+            ],
+            "direction": "left",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "board": [
+            [4, None, None, None],
+            [None, None, None, None],
+            [None, None, None, None],
+            [None, None, None, None],
+        ],
+    }
+
+
 def test_move_endpoint_returns_422_for_invalid_http_body() -> None:
     client = create_test_client()
 
@@ -454,6 +539,20 @@ def test_move_endpoint_returns_422_for_invalid_http_body() -> None:
             "board": [[2, 2], [None, None]],
             "direction": "left",
             "score": 0,
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_preview_endpoint_returns_422_for_invalid_http_body() -> None:
+    client = create_test_client()
+
+    response = client.post(
+        "/preview",
+        json={
+            "board": [[2, 2], [None, None]],
+            "direction": "left",
         },
     )
 

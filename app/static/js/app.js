@@ -4,6 +4,7 @@ import {
   isValidSavedGame,
   keyToDirection,
 } from "./ui_helpers.js";
+import { SoundManager, deriveMergeValuesFromScoreGain } from "./sound.js";
 
 const STORAGE_KEY = "game_state";
 const REQUEST_TIMEOUT_MS = 5000;
@@ -17,12 +18,17 @@ const MILESTONE_MESSAGES = {
   2048: "Amazing! You reached 2048!",
 };
 
+const soundManager = new SoundManager();
+
 const state = {
   game: {
     board: [],
     score: 0,
     status: STATUS.IN_PROGRESS,
   },
+  previewBoard: null,
+  previewDirection: null,
+  previewRequestId: 0,
   suggestion: {
     move: null,
     explanation: null,
@@ -47,12 +53,15 @@ const elements = {};
 document.addEventListener("DOMContentLoaded", async () => {
   cacheElements();
   bindEvents();
+  soundManager.preload();
   await initializeGame();
 });
 
 function cacheElements() {
   elements.boardWrap = document.querySelector(".board-wrap");
   elements.board = document.getElementById("board");
+  elements.previewBoard = document.getElementById("preview-board");
+  elements.previewButtons = Array.from(document.querySelectorAll("[data-preview-direction]"));
   elements.scoreValue = document.getElementById("score-value");
   elements.gameMessage = document.getElementById("game-message");
   elements.milestoneToast = document.getElementById("milestone-toast");
@@ -75,6 +84,29 @@ function bindEvents() {
   elements.restartGameButton.addEventListener("click", () => {
     startNewGame();
   });
+
+  for (const button of elements.previewButtons) {
+    const { previewDirection } = button.dataset;
+
+    button.addEventListener("mouseenter", () => {
+      showMovePreview(previewDirection);
+    });
+    button.addEventListener("mouseleave", (event) => {
+      if (isPreviewControl(event.relatedTarget)) {
+        return;
+      }
+      clearPreview();
+    });
+    button.addEventListener("focus", () => {
+      showMovePreview(previewDirection);
+    });
+    button.addEventListener("blur", (event) => {
+      if (isPreviewControl(event.relatedTarget)) {
+        return;
+      }
+      clearPreview();
+    });
+  }
 
   window.addEventListener("keydown", (event) => {
     if (event.repeat) {
@@ -110,6 +142,7 @@ async function startNewGame() {
     return;
   }
 
+  clearPreview();
   setLoading(true);
 
   try {
@@ -131,14 +164,17 @@ async function applyMove(direction) {
     return;
   }
 
+  clearPreview();
   setLoading(true);
 
   try {
+    const previousScore = state.game.score;
     const result = await postJSON("/api/game/move", {
       board: state.game.board,
       direction,
       score: state.game.score,
     });
+    playMoveSounds(result, previousScore);
     updateGameState(result);
   } catch (error) {
     handleError(error, "Unable to apply the requested move.");
@@ -157,6 +193,7 @@ async function requestSuggestion() {
   }
 
   state.suggestionLoading = true;
+  clearPreview();
   renderControls();
   setLoading(true);
 
@@ -203,6 +240,7 @@ async function postJSON(url, payload) {
 function updateGameState(nextGame, options = {}) {
   const { resetMilestones = false } = options;
 
+  clearPreview({ shouldRender: false });
   clearSuggestion();
 
   if (resetMilestones) {
@@ -228,6 +266,18 @@ function updateGameState(nextGame, options = {}) {
   render();
 }
 
+function playMoveSounds(moveResult, previousScore) {
+  if (!moveResult.changed) {
+    return;
+  }
+
+  soundManager.playMove();
+
+  const scoreGain = moveResult.score - previousScore;
+  const mergeValues = deriveMergeValuesFromScoreGain(scoreGain);
+  soundManager.playMergeSequence(mergeValues);
+}
+
 function render() {
   renderBoard();
   renderMeta();
@@ -239,16 +289,8 @@ function render() {
 }
 
 function renderBoard() {
-  elements.board.replaceChildren();
-
-  for (const row of state.game.board) {
-    for (const cellValue of row) {
-      const cell = document.createElement("div");
-      cell.className = buildCellClassName(cellValue);
-      cell.textContent = cellValue === null ? "" : String(cellValue);
-      elements.board.appendChild(cell);
-    }
-  }
+  populateBoard(elements.board, state.game.board);
+  renderPreviewBoard();
 }
 
 function renderMeta() {
@@ -298,6 +340,11 @@ function renderControls() {
   elements.suggestButton.textContent = state.suggestionLoading
     ? "Getting hint..."
     : "Get Hint";
+  const previewsEnabled = canPreviewMoves();
+
+  for (const button of elements.previewButtons) {
+    button.disabled = !previewsEnabled;
+  }
 }
 
 function canAcceptMoves() {
@@ -310,6 +357,28 @@ function canAcceptMoves() {
   }
 
   return state.game.status === STATUS.IN_PROGRESS;
+}
+
+function canPreviewMoves() {
+  return state.game.board.length > 0 && canAcceptMoves();
+}
+
+function isPreviewControl(candidate) {
+  return Boolean(candidate?.closest?.("[data-preview-direction]"));
+}
+
+function boardsEqual(leftBoard, rightBoard) {
+  if (leftBoard === rightBoard) {
+    return true;
+  }
+
+  if (!Array.isArray(leftBoard) || !Array.isArray(rightBoard)) {
+    return false;
+  }
+
+  return leftBoard.every((row, rowIndex) =>
+    row.every((cellValue, cellIndex) => cellValue === rightBoard[rowIndex]?.[cellIndex]),
+  );
 }
 
 function clearSuggestion() {
@@ -412,6 +481,92 @@ function hasTile(board, targetValue) {
 
 function saveGameState() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state.game));
+}
+
+function populateBoard(boardElement, board) {
+  boardElement.replaceChildren();
+
+  for (const row of board) {
+    for (const cellValue of row) {
+      const cell = document.createElement("div");
+      cell.className = buildCellClassName(cellValue);
+      cell.textContent = cellValue === null ? "" : String(cellValue);
+      boardElement.appendChild(cell);
+    }
+  }
+}
+
+function renderPreviewBoard() {
+  const isVisible = Array.isArray(state.previewBoard);
+  syncPreviewButtonState();
+
+  if (!isVisible) {
+    elements.previewBoard.hidden = true;
+    elements.previewBoard.replaceChildren();
+    return;
+  }
+
+  populateBoard(elements.previewBoard, state.previewBoard);
+  elements.previewBoard.hidden = false;
+}
+
+function syncPreviewButtonState() {
+  for (const button of elements.previewButtons) {
+    const isActive =
+      Array.isArray(state.previewBoard) &&
+      button.dataset.previewDirection === state.previewDirection;
+    button.classList.toggle("is-preview-active", isActive);
+  }
+}
+
+function clearPreview(options = {}) {
+  const { shouldRender = true } = options;
+
+  state.previewBoard = null;
+  state.previewDirection = null;
+  state.previewRequestId += 1;
+
+  if (shouldRender) {
+    renderPreviewBoard();
+  }
+}
+
+async function showMovePreview(direction) {
+  if (!canPreviewMoves()) {
+    clearPreview();
+    return;
+  }
+
+  const nextRequestId = state.previewRequestId + 1;
+  state.previewBoard = null;
+  state.previewDirection = direction;
+  state.previewRequestId = nextRequestId;
+  renderPreviewBoard();
+
+  try {
+    const preview = await postJSON("/preview", {
+      board: state.game.board,
+      direction,
+    });
+
+    if (state.previewRequestId !== nextRequestId || state.previewDirection !== direction) {
+      return;
+    }
+
+    if (boardsEqual(preview.board, state.game.board)) {
+      clearPreview();
+      return;
+    }
+
+    state.previewBoard = preview.board;
+    state.previewDirection = direction;
+    renderPreviewBoard();
+  } catch (error) {
+    if (state.previewRequestId === nextRequestId) {
+      clearPreview();
+    }
+    console.error(error);
+  }
 }
 
 function loadSavedGame() {

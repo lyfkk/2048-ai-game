@@ -28,11 +28,56 @@
           <button id="suggest-button" type="button">Get Hint</button>
         </section>
 
+        <section class="preview-controls" aria-label="Move preview controls">
+          <span class="preview-controls-label">Preview</span>
+          <div class="preview-button-row">
+            <button
+              class="preview-button"
+              data-preview-direction="up"
+              type="button"
+              aria-label="Preview move up"
+              title="Preview up"
+            >
+              ▲
+            </button>
+            <button
+              class="preview-button"
+              data-preview-direction="down"
+              type="button"
+              aria-label="Preview move down"
+              title="Preview down"
+            >
+              ▼
+            </button>
+            <button
+              class="preview-button"
+              data-preview-direction="left"
+              type="button"
+              aria-label="Preview move left"
+              title="Preview left"
+            >
+              ◀
+            </button>
+            <button
+              class="preview-button"
+              data-preview-direction="right"
+              type="button"
+              aria-label="Preview move right"
+              title="Preview right"
+            >
+              ▶
+            </button>
+          </div>
+        </section>
+
         <p id="game-message" class="status-line" aria-live="polite"></p>
 
         <section class="board-wrap">
           <div id="milestone-toast" class="toast" hidden></div>
-          <div class="board" id="board" aria-label="2048 game board"></div>
+          <div class="board-stack">
+            <div class="board" id="board" aria-label="2048 game board"></div>
+            <div class="board board-preview" id="preview-board" aria-hidden="true" hidden></div>
+          </div>
         </section>
       </section>
     </main>

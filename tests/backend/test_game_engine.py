@@ -208,6 +208,39 @@ def test_move_does_not_mutate_input_board(monkeypatch) -> None:
     assert board == original_board
 
 
+def test_simulate_move_skips_spawn_and_does_not_mutate_input_board(monkeypatch) -> None:
+    engine = GameEngine()
+    board: Board = [
+        [2, None, 2, None],
+        [4, 4, None, None],
+        [None, None, None, None],
+        [None, None, None, None],
+    ]
+    original_board = [row.copy() for row in board]
+    spawn_called = False
+
+    def tracking_spawn(current_board: Board, value: int | None = None) -> Board:
+        nonlocal spawn_called
+        spawn_called = True
+        return current_board
+
+    monkeypatch.setattr(engine, "spawn_tile", tracking_spawn)
+
+    result = engine.simulate_move(board, MoveDirection.LEFT, current_score=10)
+
+    assert spawn_called is False
+    assert result.board == [
+        [4, None, None, None],
+        [8, None, None, None],
+        [None, None, None, None],
+        [None, None, None, None],
+    ]
+    assert result.score == 22
+    assert result.changed is True
+    assert result.status == GameStatus.IN_PROGRESS
+    assert board == original_board
+
+
 def test_evaluate_status_detects_winning_board() -> None:
     engine = GameEngine()
     board: Board = [

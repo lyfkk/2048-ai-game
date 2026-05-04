@@ -7,7 +7,7 @@ from fastapi.templating import Jinja2Templates
 
 from app.ai import create_suggestion_provider
 from app.api import create_game_router
-from app.application import GameService
+from app.application import GameService, PreviewMoveUseCase
 from app.config import settings
 from app.domain import GameEngine
 
@@ -26,10 +26,11 @@ def create_app() -> FastAPI:
         engine=engine,
         suggestion_provider=suggestion_provider,
     )
+    preview_move_use_case = PreviewMoveUseCase(engine=engine)
 
     app = FastAPI(title=settings.app_name)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
-    app.include_router(create_game_router(game_service))
+    app.include_router(create_game_router(game_service, preview_move_use_case))
 
     @app.get("/", response_class=HTMLResponse)
     async def index(request: Request) -> HTMLResponse:

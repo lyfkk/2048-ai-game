@@ -1,10 +1,10 @@
 :root {
   color-scheme: light;
-  --background: #f5f2f4;
+  --background: #f8f4f6;
   --surface: #fffdfd;
-  --surface-strong: #f3ebef;
-  --board-surface: #d8ccd2;
-  --cell-empty: #ede5ea;
+  --surface-strong: #faf4f7;
+  --board-surface: #eadfe5;
+  --cell-empty: #fbf5f8;
   --text: #261f25;
   --text-soft: #746772;
   --accent: #b35d86;
@@ -15,6 +15,10 @@
 
 * {
   box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 body {
@@ -91,6 +95,26 @@ h1 {
   margin-left: auto;
 }
 
+.preview-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 16px;
+}
+
+.preview-controls-label {
+  color: var(--text-soft);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.preview-button-row {
+  display: flex;
+  gap: 8px;
+}
+
 .hint-popup {
   position: absolute;
   top: 14px;
@@ -152,6 +176,59 @@ button:disabled {
   box-shadow: none;
 }
 
+button.preview-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  min-width: 42px;
+  padding: 0;
+  aspect-ratio: 1;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-strong);
+  color: var(--accent-strong);
+  box-shadow: none;
+  font-family: "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", sans-serif;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1;
+  transform: none;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+button.preview-button:hover,
+button.preview-button:focus-visible {
+  background: #f7edf2;
+  border-color: #dfcfd7;
+  color: var(--accent-strong);
+  transform: none;
+  box-shadow: none;
+}
+
+button.preview-button.is-preview-active,
+button.preview-button.is-preview-active:hover,
+button.preview-button.is-preview-active:focus-visible {
+  background: #eedde6;
+  border-color: #cfaebb;
+  color: #7e3657;
+  transform: none;
+  box-shadow: 0 0 0 1px rgba(147, 70, 104, 0.06);
+}
+
+button.preview-button:disabled,
+button.preview-button:disabled:hover,
+button.preview-button:disabled:focus-visible {
+  background: var(--surface-strong);
+  border-color: var(--border);
+  color: var(--accent-strong);
+  transform: none;
+  box-shadow: none;
+}
+
 .status-line {
   margin: 0;
   color: var(--accent-strong);
@@ -161,10 +238,14 @@ button:disabled {
 
 .board-wrap {
   position: relative;
-  background: #f1e8ed;
+  background: #fcf6f8;
   border: 1px solid var(--border);
   border-radius: 22px;
   padding: 14px;
+}
+
+.board-stack {
+  position: relative;
 }
 
 .board {
@@ -174,6 +255,34 @@ button:disabled {
   background: var(--board-surface);
   border-radius: 18px;
   padding: 10px;
+}
+
+.board-preview {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  opacity: 1;
+  filter: none;
+  pointer-events: none;
+  animation: preview-fade-in 120ms ease-out;
+  box-shadow:
+    inset 0 0 0 1px rgba(147, 70, 104, 0.18),
+    0 0 0 1px rgba(255, 255, 255, 0.55);
+}
+
+.board-preview::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: rgba(147, 70, 104, 0.05);
+}
+
+.board-preview .cell {
+  position: relative;
+  z-index: 1;
 }
 
 .cell {
@@ -186,6 +295,9 @@ button:disabled {
   color: var(--text);
   font-size: clamp(1.35rem, 3vw, 2rem);
   font-weight: 700;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.4),
     0 1px 2px rgba(74, 54, 65, 0.04);
@@ -317,6 +429,16 @@ button:disabled {
   }
 }
 
+@keyframes preview-fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
 @keyframes hint-enter {
   from {
     opacity: 0;
@@ -344,6 +466,11 @@ button:disabled {
     align-items: stretch;
   }
 
+  .preview-controls {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
   .game-header {
     align-items: stretch;
     flex-direction: column;
@@ -355,5 +482,13 @@ button:disabled {
 
   button {
     width: 100%;
+  }
+
+  .preview-button-row {
+    width: auto;
+  }
+
+  .preview-button {
+    width: 42px;
   }
 }
